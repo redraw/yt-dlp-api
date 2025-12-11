@@ -1,11 +1,43 @@
-from chalice import Chalice, Response, BadRequestError
+from fastapi import FastAPI, HTTPException, Security, status
+from fastapi.security import APIKeyHeader
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 import yt_dlp
+import os
 
-app = Chalice(app_name="yt-dlp-api")
+app = FastAPI(title="YouTube Info API", version="1.0.0")
+
+API_KEY_HEADER = APIKeyHeader(name="Authorization", auto_error=False)
+API_KEY = os.getenv("API_KEY", "your-secret-token-here")
 
 
-@app.route("/", api_key_required=True)
-def index():
+class VideoURLRequest(BaseModel):
+    url: str
+
+
+async def verify_api_key(api_key: str = Security(API_KEY_HEADER)):
+    """Verify the API key from the Authorization header"""
+    if api_key is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing API key",
+        )
+
+    # Support both "Bearer token" and "token" formats
+    if api_key.startswith("Bearer "):
+        api_key = api_key[7:]
+
+    if api_key != API_KEY:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid API key",
+        )
+    return api_key
+
+
+@app.get("/")
+async def index():
+    """API information endpoint (no authentication required)"""
     return {
         "message": "YouTube Info API",
         "endpoints": {
@@ -15,33 +47,44 @@ def index():
     }
 
 
-@app.route("/info", methods=["POST"], api_key_required=True)
-def get_info_post():
+@app.post("/info")
+async def get_info_post(
+    request: VideoURLRequest,
+    api_key: str = Security(verify_api_key)
+):
     """
     Fetch video info from URL in POST body
     Expected body: {"url": "https://www.youtube.com/watch?v=..."}
     """
-    request = app.current_request
-    body = request.json_body
+    info = fetch_video_info(request.url)
 
-    if not body or "url" not in body:
-        raise BadRequestError('Missing "url" field in request body')
+    return JSONResponse(
+        content=info,
+        status_code=200,
+        headers={'Cache-Control': 'max-age=3600'}
+    )
 
-    url = body["url"]
-    return fetch_video_info(url)
 
-
-@app.route("/info/{video_id}", api_key_required=True)
-def get_info_by_id(video_id):
+@app.get("/info/{video_id}")
+async def get_info_by_id(
+    video_id: str,
+    api_key: str = Security(verify_api_key)
+):
     """
     Fetch video info by video ID
     Example: /info/dQw4w9WgXcQ
     """
     url = f"https://www.youtube.com/watch?v={video_id}"
-    return fetch_video_info(url)
+    info = fetch_video_info(url)
+
+    return JSONResponse(
+        content=info,
+        status_code=200,
+        headers={'Cache-Control': 'max-age=3600'}
+    )
 
 
-def fetch_video_info(url):
+def fetch_video_info(url: str):
     """
     Fetch video info using yt-dlp and return all info as JSON
     """
@@ -57,6 +100,6 @@ def fetch_video_info(url):
             return info
 
     except yt_dlp.utils.DownloadError as e:
-        return Response(body={"error": str(e)}, status_code=400)
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        return Response(body={"error": f"An error occurred: {str(e)}"}, status_code=500)
+        raise HTTPException(status_code=500, detail=f"An error occurred: {str(e)}")

@@ -1,8 +1,10 @@
-# YouTube Info API - AWS Chalice
+# YouTube Info API - FastAPI
 
-YouTube video information API built with AWS Chalice and yt-dlp.
+YouTube video information API built with FastAPI and yt-dlp.
 
 ## Setup
+
+### Local Development
 
 1. Create and activate virtual environment:
 ```bash
@@ -15,34 +17,50 @@ source .venv/bin/activate
 uv pip install -r requirements.txt
 ```
 
-3. Configure AWS credentials in `.env` or use AWS CLI:
+3. Set your API key as an environment variable:
 ```bash
-export AWS_ACCESS_KEY_ID=your_key
-export AWS_SECRET_ACCESS_KEY=your_secret
+export API_KEY=your-secret-token-here
 ```
 
-4. Set your API token in `.chalice/config.json`:
-```json
-{
-  "stages": {
-    "dev": {
-      "environment_variables": {
-        "API_TOKEN": "your-secret-token-here"
-      }
-    }
-  }
-}
-```
-
-## Local Development
-
-Run the local server:
+4. Run the development server:
 ```bash
-source .venv/bin/activate
-chalice local --port 8000
+uvicorn app:app --reload --host 0.0.0.0 --port 8000
 ```
 
-Test endpoints:
+The API will be available at `http://localhost:8000`
+
+### Docker Setup
+
+1. Build the Docker image:
+```bash
+docker build -t yt-dlp-api .
+```
+
+2. Run the container:
+```bash
+docker run -d -p 8000:8000 -e API_KEY=your-secret-token-here --name yt-dlp-api yt-dlp-api
+```
+
+3. View logs:
+```bash
+docker logs -f yt-dlp-api
+```
+
+4. Stop the container:
+```bash
+docker stop yt-dlp-api
+docker rm yt-dlp-api
+```
+
+## API Documentation
+
+FastAPI provides automatic interactive API documentation:
+
+- **Swagger UI**: http://localhost:8000/docs
+- **ReDoc**: http://localhost:8000/redoc
+
+## Testing Endpoints
+
 ```bash
 # Get API info (no auth required)
 curl http://localhost:8000/
@@ -58,43 +76,6 @@ curl -X POST http://localhost:8000/info \
   -d '{"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}'
 ```
 
-## Deployment to AWS
-
-1. Deploy to dev stage:
-```bash
-source .venv/bin/activate
-chalice deploy
-```
-
-2. The command will output your API endpoint URL:
-```
-https://xxxxxxxxxx.execute-api.us-east-1.amazonaws.com/api/
-```
-
-3. Test the deployed API:
-```bash
-curl https://your-api-id.execute-api.us-east-1.amazonaws.com/api/
-```
-
-## Update Existing Deployment
-
-```bash
-source .venv/bin/activate
-chalice deploy
-```
-
-## View Logs
-
-```bash
-chalice logs
-```
-
-## Delete Deployment
-
-```bash
-chalice delete
-```
-
 ## API Endpoints
 
 - `GET /` - API information (no authentication required)
@@ -104,18 +85,52 @@ chalice delete
 
 ## Authentication
 
-The `/info` endpoints are protected by a simple token-based authorizer. Include your token in the `Authorization` header:
+The `/info` endpoints are protected by API key authentication. Include your token in the `Authorization` header:
 
 ```
 Authorization: Bearer your-secret-token-here
 ```
 
-Set your token in `.chalice/config.json` under `environment_variables.API_TOKEN` before deployment.
+The API key can be set via the `API_KEY` environment variable.
 
-## Configuration
+## Deployment
 
-Edit `.chalice/config.json` to modify:
-- Lambda timeout (default: 300 seconds)
-- Lambda memory (default: 512 MB)
-- Environment variables
-- Stage-specific settings
+### Using Docker Compose
+
+Create a `docker-compose.yml`:
+
+```yaml
+version: '3.8'
+
+services:
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      - API_KEY=your-secret-token-here
+    restart: unless-stopped
+```
+
+Run with:
+```bash
+docker-compose up -d
+```
+
+### Production Deployment
+
+For production deployment, consider:
+
+1. **Using a production ASGI server** (Uvicorn with Gunicorn):
+```bash
+pip install gunicorn
+gunicorn app:app -w 4 -k uvicorn.workers.UvicornWorker --bind 0.0.0.0:8000
+```
+
+2. **Deploying to cloud platforms**:
+   - AWS ECS/Fargate with the Docker container
+   - Google Cloud Run
+   - Azure Container Instances
+   - Kubernetes cluster
+
+3. **Adding a reverse proxy** (Nginx, Traefik, etc.) for SSL/TLS termination

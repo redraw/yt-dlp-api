@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+dist/
+build/
+
+# Virtual Environment
+.venv/
+venv/
+ENV/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+.claude/
+
+# Git
+.git/
+.gitignore
+
+# AWS Chalice (not needed for FastAPI)
+.chalice/
+
+# Environment
+.env
+.env.*
+
+# Cache
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+
+# Misc
+README.md
+*.md
+.DS_Store
